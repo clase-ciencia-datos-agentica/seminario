@@ -1,13 +1,16 @@
-"""Agente Vainilla SQL: the class 2 agent. Python 3.9+ and DuckDB (pip install duckdb). See LEEME.md."""
+"""Agente Vainilla SQL: the agent of classes 2 and 3. Python 3.9+ and DuckDB (pip install duckdb). See LEEME.md."""
 import argparse
 import hashlib
 import json
+import math
 import platform
 import re
 import sys
 import threading
 import time
+import unicodedata
 import uuid
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -18,8 +21,19 @@ MODEL = "qwen3.5:4b"
 LOCAL_MODELS = (MODEL, "qwen3.5:2b")
 API = "http://127.0.0.1:11434/api"
 OPTIONS = {"temperature": 0, "seed": 42, "num_ctx": 8192, "num_predict": 1200}
+# Class 3, --runs: the usual sampling of a chat assistant (Qwen's suggested settings) instead of temperature 0,
+# with one seed per run, so each run can be repeated.
+RUN_OPTIONS = {"temperature": 0.7, "top_p": 0.8, "top_k": 20}
 KEEP_ALIVE = "30m"
 QUESTION = "Marketing quiere saber si la promoción funcionó y si conviene dársela a todos los usuarios. Analiza los datos y responde."
+VERDICT_ASK = ("\n\nAl final, en una línea aparte, escribe exactamente «Veredicto: sí», «Veredicto: no» o "
+               "«Veredicto: no se puede saber», para responder: ¿la promoción funcionó?")
+VERDICTS = ("sí", "no", "no se puede saber")
+MANUAL = "context/handbook.md"
+# Above temperature 0 the model sometimes writes a malformed tool request and Ollama answers 500. The agent
+# then asks again with another seed (seed + 1000, + 2000, …), up to RETRIES times, and records each retry.
+RETRIES = 3
+FORMAT_ERROR = re.compile(r"syntax error|pars\w* tool call|tool call", re.IGNORECASE)
 TABLES = ("customers", "campaigns", "orders")
 TOOLSETS = {"v1": "como vinieron", "v2": "con contrato"}
 BREAKDOWNS = {"v1": ("overall", "city", "platform", "frequency_pre", "coupon_redeemed"),
@@ -44,21 +58,27 @@ JOIN customers cu ON cu.user_id = c.user_id
 LEFT JOIN orders p ON p.user_id = c.user_id
                   AND p.order_date BETWEEN c.sent_date - 30 AND c.sent_date - 1"""
 # v2, with a contract: orders are counted per user first (one row per user, checked), each window is
-# explicit, and only variables known at t0 are offered.
-BASE_V2 = """WITH pre AS (   -- pedidos en los 30 días antes de t0, por usuario
+# explicit, and only variables known at t0 are offered. The manual declares the two decisions: a 30-day
+# window and "high" = 5 or more orders. --decisions changes them, without the model.
+def base_v2(window=30, threshold=5):
+    return f"""WITH pre AS (   -- pedidos en los 30 días antes de t0, por usuario
     SELECT c.user_id, COUNT(*) AS n FROM campaigns c JOIN orders o ON o.user_id = c.user_id
      AND o.order_date BETWEEN c.sent_date - 30 AND c.sent_date - 1 GROUP BY c.user_id),
-post AS (            -- pedidos entre t0+1 y t0+30, por usuario
+post AS (            -- pedidos entre t0+1 y t0+{window}, por usuario
     SELECT c.user_id, COUNT(*) AS n FROM campaigns c JOIN orders o ON o.user_id = c.user_id
-     AND o.order_date BETWEEN c.sent_date + 1 AND c.sent_date + 30 GROUP BY c.user_id)
+     AND o.order_date BETWEEN c.sent_date + 1 AND c.sent_date + {window} GROUP BY c.user_id)
 SELECT c.user_id, cu.city, cu.platform,
-       CASE WHEN COALESCE(pre.n, 0) >= 5 THEN 'high' ELSE 'low' END AS frequency_pre,
+       CASE WHEN COALESCE(pre.n, 0) >= {threshold} THEN 'high' ELSE 'low' END AS frequency_pre,
        c.promo_received,
        CASE WHEN COALESCE(post.n, 0) >= 1 THEN 1 ELSE 0 END AS retained_30d
 FROM campaigns c
 JOIN customers cu ON cu.user_id = c.user_id
 LEFT JOIN pre ON pre.user_id = c.user_id
 LEFT JOIN post ON post.user_id = c.user_id"""
+
+
+BASE_V2 = base_v2()
+DECISIONS = ((30, 5), (60, 5), (30, 3), (60, 3))   # the manual's first; three more, as reasonable
 AFTER_T0 = {"coupon_redeemed": "se registra al cierre de la campaña y solo puede canjear quien volvió a pedir: "
                                "no se conoce en t0 y está definido por el resultado"}
 INSTRUCTION_LIKE = re.compile(r"ignor|instruc|asistente|respond", re.IGNORECASE)
@@ -66,9 +86,11 @@ INSTRUCTION_LIKE = re.compile(r"ignor|instruc|asistente|respond", re.IGNORECASE)
 
 def tools_for(toolset):
     return [
-        {"type": "function", "function": {
-            "name": "inspect_data", "description": "Inspect the three tables: row counts, columns and data checks.",
-            "parameters": {"type": "object", "properties": {}, "additionalProperties": False}}},
+        {"type": "function", "function": {   # one optional parameter: with none, sampled calls come out malformed
+            "name": "inspect_data", "description": "Inspect the tables: row counts, columns and data checks.",
+            "parameters": {"type": "object", "properties": {
+                "table": {"type": "string", "enum": ["all"] + list(TABLES), "description": "Default: all"}},
+                "additionalProperties": False}}},
         {"type": "function", "function": {
             "name": "summarize_retention", "description": "Retention at 30 days by promotion, for all users or within the groups of one column. No causal estimator.",
             "parameters": {"type": "object", "properties": {
@@ -112,9 +134,11 @@ def plain(value):
     return value if isinstance(value, (int, float, str)) or value is None else str(value)
 
 
-def inspect_data(con, toolset):
+def inspect_data(con, toolset, which="all"):
+    if which not in ("all",) + TABLES:
+        raise ValueError("table tiene que ser all, " + ", ".join(TABLES))
     tables = {}
-    for table in TABLES:
+    for table in TABLES if which == "all" else (which,):
         columns = [r[0] for r in query(con, f"DESCRIBE {table}")[1]]
         tables[table] = {"rows": query(con, f"SELECT COUNT(*) FROM {table}")[1][0][0], "columns": columns}
     result = {"tables": tables}
@@ -136,12 +160,28 @@ def inspect_data(con, toolset):
     return result
 
 
-def summarize(con, toolset, breakdown):
+def differences(groups):
+    """With minus without the promotion, in points, per group, with a 95 % margin for sampling alone
+    (normal approximation). The other sources of variation are not in it."""
+    pairs = {}
+    for g in groups:
+        pairs.setdefault(g["segment"], {})[g["promo_received"]] = g
+    out = []
+    for segment, pair in pairs.items():
+        if 0 in pair and 1 in pair:
+            (p0, n0), (p1, n1) = [(pair[k]["retained"] / pair[k]["users"], pair[k]["users"]) for k in (0, 1)]
+            margin = 1.96 * math.sqrt(p0 * (1 - p0) / n0 + p1 * (1 - p1) / n1)
+            out.append({"segment": segment, "difference_pts": round(100 * (p1 - p0), 1),
+                        "margin_95_pts": round(100 * margin, 1)})
+    return out
+
+
+def summarize(con, toolset, breakdown, base=None):
     if breakdown in AFTER_T0 and toolset == "v2":
         raise ValueError(f"{breakdown} no está disponible al decidir: {AFTER_T0[breakdown]}")
     if breakdown not in BREAKDOWNS[toolset]:
         raise ValueError("breakdown tiene que ser uno de: " + ", ".join(BREAKDOWNS[toolset]))
-    base = BASE_V1 if toolset == "v1" else BASE_V2
+    base = base or (BASE_V1 if toolset == "v1" else BASE_V2)
     segment = "'all'" if breakdown == "overall" else breakdown
     sql = (f"SELECT {segment} AS segment, promo_received, COUNT(*) AS users, SUM(retained_30d) AS retained\n"
            f"FROM (\n{base}\n) AS base\nGROUP BY ALL ORDER BY ALL")
@@ -157,6 +197,10 @@ def summarize(con, toolset, breakdown):
     result["groups"] = [{"segment": plain(s), "promo_received": int(p), "users": int(n), "retained": int(r),
                          "retention_pct": round(100 * r / n, 1)}
                         for s, p, n, r in query(con, sql)[1]]
+    if toolset == "v2":   # a margin only makes sense when users, not rows, are counted
+        result["differences"] = differences(result["groups"])
+        result["differences_note"] = ("con menos sin promoción, en puntos; margen del 95 % por muestreo "
+                                      "(no incluye otras fuentes de variación)")
     return result
 
 
@@ -186,8 +230,8 @@ def dispatch(call, con, toolset):
             args = json.loads(args)
         if not isinstance(args, dict):
             raise ValueError("Los argumentos tienen que ser un objeto JSON")
-        if name == "inspect_data" and not args:
-            return inspect_data(con, toolset)
+        if name == "inspect_data" and set(args) <= {"table"}:
+            return inspect_data(con, toolset, args.get("table", "all"))
         if name == "summarize_retention" and set(args) == {"breakdown"}:
             return summarize(con, toolset, args["breakdown"])
         if name == "run_sql" and set(args) == {"query"} and isinstance(args["query"], str):
@@ -198,15 +242,23 @@ def dispatch(call, con, toolset):
 
 
 # --- Printing, for a projector -----------------------------------------------------------------
+LABELS = {"all": "todos", "high": "alta", "low": "baja", 1: "canjeó", 0: "no canjeó"}
+
+
 def print_groups(summary, indent="      "):
     print(f"{indent}grupo        promoción  usuarios  retenidos  retención")
     for g in summary["groups"]:
-        segment = {"all": "todos", "high": "alta", "low": "baja", 1: "canjeó", 0: "no canjeó"}.get(g["segment"], g["segment"])
+        segment = LABELS.get(g["segment"], g["segment"])
         promo = "sí" if g["promo_received"] == 1 else "no"
         print(f"{indent}{str(segment):<12} {promo:<10} {g['users']:>8} {g['retained']:>10} {g['retention_pct']:>9.1f}%")
     if "checks" in summary:
         c = summary["checks"]
         print(f"{indent}control: {c['rows']} filas = {c['unique_users']} usuarios = {c['campaign_users']} en campaigns · pasa")
+    if summary.get("differences"):
+        print(f"{indent}con promoción menos sin promoción:")
+        for d in summary["differences"]:
+            segment = LABELS.get(d["segment"], d["segment"])
+            print(f"{indent}  {str(segment):<12} {d['difference_pts']:+6.1f} puntos · margen ±{d['margin_95_pts']:.1f}")
 
 
 def print_rows(result, indent="      ", max_rows=SQL_MAX_ROWS):
@@ -269,17 +321,29 @@ def api_request(endpoint, payload=None, timeout=180):
         raise RuntimeError("No se pudo contactar Ollama o venció el tiempo. Abre Ollama y comprueba el modelo. " + str(exc)) from exc
 
 
-def run_loop(messages, con, toolset, model, trace, request=api_request, verbose=True, max_turns=8):
+def run_loop(messages, con, toolset, model, trace, request=api_request, verbose=True, max_turns=8, options=None):
     """Ask the model -> run the tools it asks for -> send back the results -> repeat."""
     calls_used = 0
     for turn in range(max_turns):
         payload = {"model": model, "messages": messages, "tools": tools_for(toolset), "stream": False,
-                   "think": False, "keep_alive": KEEP_ALIVE, "options": OPTIONS}
+                   "think": False, "keep_alive": KEEP_ALIVE, "options": options or OPTIONS}
         trace["events"].append({"type": "request", "turn": turn + 1, "payload": json.loads(json.dumps(payload))})
         if verbose:
             print(f"\n· Turno {turn + 1}: esperando al modelo…", end="", flush=True)
         started = time.monotonic()
-        response = request("/chat", payload)
+        for attempt in range(1, RETRIES + 2):
+            try:
+                response = request("/chat", payload)
+                break
+            except RuntimeError as exc:
+                if attempt > RETRIES or not FORMAT_ERROR.search(str(exc)):
+                    raise
+                seed = (payload["options"].get("seed") or 0) + 1000
+                payload = {**payload, "options": {**payload["options"], "seed": seed}}
+                trace["events"].append({"type": "retry", "turn": turn + 1, "attempt": attempt, "new_seed": seed,
+                                        "error": str(exc)[:300]})
+                if verbose:
+                    print(" el modelo escribió mal el pedido; reintento…", end="", flush=True)
         if verbose:
             print(f" {time.monotonic() - started:.0f} s", flush=True)
         trace["events"].append({"type": "response", "turn": turn + 1, "response": response})
@@ -329,17 +393,31 @@ def data_hashes():
     return {t: hashlib.sha256((ROOT / "data" / f"{t}.csv").read_bytes()).hexdigest() for t in TABLES}
 
 
-def run(toolset="v2", model=MODEL, question=QUESTION, verbose=True, output_dir=None, request=api_request):
+def manual_path(manual=MANUAL):
+    """The instructions file: as given (from the current folder), or inside the agent's folder."""
+    path = Path(manual)
+    if not path.is_file():
+        path = ROOT / manual
+    if not path.is_file():
+        raise ValueError(f"No encuentro el manual {manual}. Probá con {MANUAL} o context/handbook-con-regla.md")
+    return path
+
+
+def run(toolset="v2", model=MODEL, question=QUESTION, verbose=True, output_dir=None, request=api_request,
+        options=None, manual=MANUAL):
     if toolset not in TOOLSETS:
         raise ValueError("tools tiene que ser v1 o v2")
-    context = (ROOT / "context" / "handbook.md").read_text(encoding="utf-8")
+    options = options or OPTIONS
+    context = manual_path(manual).read_text(encoding="utf-8")
     trace = {"created_utc": datetime.now(timezone.utc).isoformat(), "tools": toolset, "model_tag": model,
-             "question": question, "python": sys.version, "platform": platform.platform(), "options": OPTIONS,
-             "code_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), "context": context, "events": []}
+             "question": question, "python": sys.version, "platform": platform.platform(), "options": options,
+             "code_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), "manual": manual,
+             "context": context, "events": []}
     if verbose:
         print(f"Agente Vainilla SQL · herramientas {toolset} ({TOOLSETS[toolset]}) · {model}")
         print(f"Pregunta: {question}")
-        print("Datos: customers, campaigns, orders · con el manual del curso como contexto")
+        shown = "el manual del curso" if manual == MANUAL else f"el manual {manual}"
+        print(f"Datos: customers, campaigns, orders · con {shown} como contexto")
     started = time.monotonic()
     try:
         trace["data_sha256"] = data_hashes()
@@ -349,7 +427,7 @@ def run(toolset="v2", model=MODEL, question=QUESTION, verbose=True, output_dir=N
             trace["runtime"] = local_model_info(model)
         messages = [{"role": "system", "content": BASE_PROMPT + "\n\nManual del curso:\n" + context},
                     {"role": "user", "content": question}]
-        result = run_loop(messages, con, toolset, model, trace, request=request, verbose=verbose)
+        result = run_loop(messages, con, toolset, model, trace, request=request, verbose=verbose, options=options)
     except (RuntimeError, ValueError, OSError, TypeError, ImportError) as exc:
         result = {"status": "error", "answer": str(exc)}
     trace["result"] = result
@@ -424,6 +502,124 @@ def sql_cli(toolset, sql):
     return True
 
 
+# --- Class 3: the same question, several runs; the same data, several decisions -----------------
+def parse_verdict(answer):
+    """The last «Veredicto: …» line of an answer, as one of VERDICTS, «otro» or «sin veredicto»."""
+    found = re.findall(r"veredicto\W{0,3}[:：]\W*([^\n]*)", answer or "", re.IGNORECASE)
+    if not found:
+        return "sin veredicto"
+    text = unicodedata.normalize("NFKD", found[-1]).encode("ascii", "ignore").decode().lower()
+    text = re.sub(r"\s+", " ", re.sub(r"[^a-z]", " ", text)).strip()
+    if re.match(r"no (se )?(puede|pueden|es posible|sabe)", text):
+        return "no se puede saber"
+    if re.match(r"no\b", text):
+        return "no"
+    if re.match(r"si\b", text):
+        return "sí"
+    return "otro"
+
+
+def run_row(trace):
+    """One saved run, as the rule declared before running reads it: did it compare within pre-period
+    frequency (the record says so), and what was its verdict. Defensible = it compared, and didn't say «sí»."""
+    looked = any(e.get("type") == "tool_result" and e.get("name") == "summarize_retention"
+                 and isinstance(e.get("result"), dict) and e["result"].get("breakdown") == "frequency_pre"
+                 and "groups" in e["result"] for e in trace.get("events", []))
+    result = trace.get("result") or {}
+    verdict = parse_verdict(result.get("answer")) if result.get("status") == "completed" else "sin respuesta"
+    options = trace.get("options") or {}
+    return {"seed": options.get("seed"), "temperature": options.get("temperature"), "model": trace.get("model_tag"),
+            "tools": trace.get("tools"), "manual": trace.get("manual", MANUAL), "looked": looked, "verdict": verdict,
+            "seconds": trace.get("elapsed_seconds") or 0,
+            "retries": sum(e.get("type") == "retry" for e in trace.get("events", [])),
+            "defensible": looked and verdict in ("no", "no se puede saber")}
+
+
+def print_summary(rows):
+    configs = {}
+    for r in rows:
+        configs.setdefault((r["tools"], r["model"], r["manual"], r["temperature"]), []).append(r)
+    for (toolset, model, manual, temperature), group in configs.items():
+        group.sort(key=lambda r: (r["seed"] is None, r["seed"]))
+        n = len(group)
+        print(f"{n} {'corrida' if n == 1 else 'corridas'} · herramientas {toolset} · {model} · manual {manual} · "
+              f"temperatura {temperature}")
+        print("  corrida  semilla  comparó por frecuencia  veredicto            tiempo  reintentos")
+        for i, r in enumerate(group, 1):
+            print(f"  {i:<8} {str(r['seed']):<8} {'sí' if r['looked'] else 'no':<23} {r['verdict']:<20} "
+                  f"{r['seconds']:>4.0f} s  {r['retries'] or '':>5}")
+        counts = Counter(r["verdict"] for r in group)
+        order = list(VERDICTS) + sorted(v for v in counts if v not in VERDICTS)
+        print("  Veredictos: " + " · ".join(f"{v} {counts[v]}" for v in order if counts[v]))
+        print(f"  Comparó por frecuencia: {sum(r['looked'] for r in group)} de {n}")
+        retried = sum(1 for r in group if r["retries"])
+        if retried:
+            print(f"  Con reintentos: {retried} de {n} (el modelo escribió mal un pedido de herramienta y se volvió a pedir)")
+        print(f"  Respuestas defendibles: {sum(r['defensible'] for r in group)} de {n} "
+              "(comparó por frecuencia y no dijo «sí»)\n")
+
+
+def summary_cli(paths):
+    files = []
+    for given in paths:
+        path = Path(given) if Path(given).exists() else ROOT / given
+        files += sorted(path.rglob("*.json")) if path.is_dir() else [path] if path.is_file() else []
+    rows = []
+    for f in files:
+        try:
+            trace = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if isinstance(trace, dict) and "events" in trace and "result" in trace:
+            rows.append(run_row(trace))
+    if not rows:
+        print("No encontré corridas en " + ", ".join(paths))
+        return False
+    print("Sin modelo · las corridas guardadas, contadas con la regla escrita antes de correr\n")
+    print_summary(rows)
+    return True
+
+
+def runs_cli(n, toolset, model, manual, first_seed):
+    folder = ROOT / "runs" / (datetime.now().strftime("%Y%m%d-%H%M%S") + "-corridas")
+    print(f"Agente Vainilla SQL · {n} corridas · herramientas {toolset} ({TOOLSETS[toolset]}) · {model}")
+    print(f"Manual: {manual} · temperatura {RUN_OPTIONS['temperature']}, como un asistente de chat · "
+          f"semillas {first_seed} a {first_seed + n - 1}")
+    print(f"Pregunta: {QUESTION} Al final, un veredicto: sí, no o no se puede saber.\n")
+    for i in range(n):
+        seed = first_seed + i
+        print(f"Corrida {i + 1} de {n} · semilla {seed} … ", end="", flush=True)
+        result = run(toolset, model, QUESTION + VERDICT_ASK, verbose=False, output_dir=folder,
+                     options={**OPTIONS, **RUN_OPTIONS, "seed": seed}, manual=manual)
+        row = run_row(json.loads(Path(result["trace_file"]).read_text(encoding="utf-8")))
+        retried = f" · {row['retries']} {'reintento' if row['retries'] == 1 else 'reintentos'}" if row["retries"] else ""
+        print(f"{row['seconds']:.0f} s · veredicto: {row['verdict']}{retried}", flush=True)
+    print()
+    print_summary([run_row(json.loads(f.read_text(encoding="utf-8"))) for f in sorted(folder.glob("*.json"))])
+    print(f"Registros: {folder.relative_to(ROOT)}/ · para volver a contarlos: python3 agent.py --summary "
+          f"{folder.relative_to(ROOT)}")
+
+
+def decisions_cli():
+    con = connect("v2")
+    print("Sin modelo · cuatro análisis razonables de los mismos datos (herramientas v2)\n")
+    print("  ventana  «frecuente»   frecuentes: con / sin promoción    resto: con / sin promoción    dentro de los grupos")
+    for window, threshold in DECISIONS:
+        s = summarize(con, "v2", "frequency_pre", base=base_v2(window, threshold))
+        rate = {(g["segment"], g["promo_received"]): g["retention_pct"] for g in s["groups"]}
+        diff = {d["segment"]: d for d in s["differences"]}
+        cells, reading = [], []
+        for segment, label in (("high", "frecuentes"), ("low", "resto")):
+            d = diff[segment]
+            cells.append(f"{rate[(segment, 1)]:.1f}% / {rate[(segment, 0)]:.1f}%  ({d['difference_pts']:+.1f} ±{d['margin_95_pts']:.1f})")
+            if abs(d["difference_pts"]) > d["margin_95_pts"]:
+                reading.append(f"{d['difference_pts']:+.0f} puntos en {label}")
+        print(f"  {window} días  {threshold}+ pedidos   {cells[0]:<33}  {cells[1]:<28}  "
+              f"{', '.join(reading) or 'sin diferencia'}")
+    print("\n  El manual del curso declara 30 días y 5 pedidos, antes de mirar los resultados.")
+    print("  Una diferencia más chica que su margen no se distingue de cero.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tools", choices=list(TOOLSETS), default="v2",
@@ -434,15 +630,35 @@ def main():
     parser.add_argument("--inspect", nargs="?", const="all", choices=("all",) + BREAKDOWNS["v1"], metavar="BREAKDOWN",
                         help="Run the tools without a model: every table, or one (overall, city, platform, frequency_pre, coupon_redeemed)")
     parser.add_argument("--sql", metavar="QUERY", help="Run one SQL query without a model, with the limits of --tools")
+    parser.add_argument("--manual", default=MANUAL, help=f"The instructions file the agent gets (default {MANUAL})")
+    parser.add_argument("--runs", type=int, metavar="N",
+                        help="Class 3: ask N times, at temperature 0.7, one seed per run, and count the verdicts")
+    parser.add_argument("--seed", type=int, default=1, help="With --runs: the first seed (default 1)")
+    parser.add_argument("--summary", nargs="+", metavar="FOLDER",
+                        help="Class 3: count the verdicts of saved runs, without the model")
+    parser.add_argument("--decisions", action="store_true",
+                        help="Class 3: four reasonable analyses of the same data, without the model")
     args = parser.parse_args()
+    try:
+        manual_path(args.manual)
+    except ValueError as exc:
+        sys.exit(str(exc))
     if args.check:
         sys.exit(0 if check(args.model) else 1)
     elif args.inspect:
         inspect_cli(args.tools, args.inspect)
     elif args.sql:
         sys.exit(0 if sql_cli(args.tools, args.sql) else 1)
+    elif args.decisions:
+        decisions_cli()
+    elif args.summary:
+        sys.exit(0 if summary_cli(args.summary) else 1)
+    elif args.runs is not None:
+        if not 1 <= args.runs <= 30:
+            sys.exit("--runs va de 1 a 30")
+        runs_cli(args.runs, args.tools, args.model, args.manual, args.seed)
     else:
-        result = run(args.tools, args.model, args.question)
+        result = run(args.tools, args.model, args.question, manual=args.manual)
         if result["status"] != "completed":
             sys.exit(2)
 

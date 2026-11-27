@@ -1,6 +1,6 @@
 # Agente Vainilla SQL
 
-El agente de la clase 2: el mismo ciclo de la clase 1 y el mismo modelo local, pero ahora sus
+El agente de las clases 2 y 3: el mismo ciclo de la clase 1 y el mismo modelo local, pero ahora sus
 herramientas consultan tres tablas con SQL, usando [DuckDB](https://duckdb.org). Son los mismos 1.000
 usuarios de la clase 1, en las tablas de las que salió aquel CSV.
 
@@ -60,6 +60,33 @@ python3 agent.py                 # las herramientas con contrato (v2)
 En macOS y Linux, la consulta va entre comillas dobles y el texto dentro de ella, entre comillas
 simples: `--sql "SELECT * FROM orders WHERE order_date >= '2026-09-02'"`.
 
+## Clase 3: corridas y decisiones
+
+Sin modelo, al instante:
+
+```bash
+python3 agent.py --inspect frequency_pre                 # la tabla por frecuencia, con el margen de cada diferencia
+python3 agent.py --decisions                             # cuatro análisis razonables de los mismos datos
+python3 agent.py --summary corridas/manual-del-curso     # las diez corridas de la clase, contadas
+```
+
+Con el modelo (unos minutos por corrida):
+
+```bash
+python3 agent.py --runs 2                                          # la misma pregunta dos veces
+python3 agent.py --runs 2 --manual context/handbook-con-regla.md   # lo mismo, con el manual con la regla
+```
+
+`--runs` usa temperatura 0,7, como un asistente de chat, y una semilla por corrida: 1, 2, … (`--seed` elige la
+primera). Le pide al agente que termine con un veredicto (sí, no o no se puede saber) y al final los cuenta con
+una regla escrita antes de correr: una respuesta es **defendible** si comparó dentro de cada grupo de frecuencia
+(lo dice su registro) y no dijo «sí». Cada tanda queda en una carpeta propia dentro de `runs/`, y `--summary` la
+vuelve a contar sin el modelo.
+
+`corridas/` guarda las corridas de la clase, con qwen3.5:4b y semillas del 1 al 10: diez con el manual del curso
+(`context/handbook.md`) y diez con el manual con la regla (`context/handbook-con-regla.md`), que agrega una
+sección, «Regla para concluir».
+
 ## Las dos versiones de las herramientas
 
 El modelo puede pedir tres cosas: `inspect_data()`, `summarize_retention(breakdown)` y `run_sql(query)`.
@@ -85,3 +112,5 @@ verlos nunca: en la clase vemos por qué con v1 sí puede.
 - **`No se pudo contactar Ollama`.** Abrí la app de Ollama y volvé a probar.
 - **`Modelo no descargado`.** `ollama pull qwen3.5:4b`.
 - **En Windows, `python3` no existe.** Usá `py` en lugar de `python3`.
+- **«el modelo escribió mal el pedido; reintento…».** Con algo de azar, el modelo a veces escribe mal un pedido de
+  herramienta. El agente lo vuelve a pedir con otra semilla, hasta tres veces, y lo anota en el registro.

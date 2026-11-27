@@ -14,7 +14,7 @@ Con una clase cada dos días, lo que queda para la casa no pasa de un par de hor
 |---|---|
 | 1 | [Instalar y leer](01-instalar-y-leer.md): instalar el modelo y leer un extracto. Individual. Va junto con el desafío 1 (la captura) |
 | 2 | [Repetir la demo y leer](02-repetir-la-demo-y-leer.md): instalar DuckDB, repetir los pasos de la demo de la clase 2 y leer un extracto. Mandás una captura del último paso y una línea. Individual |
-| 3 | Corta, en equipos de 3, sobre corridas repetidas. Se publica con la clase |
+| 3 | [Repetir la demo y leer](03-repetir-la-demo-y-leer.md): repetir los pasos de la demo de la clase 3 (corridas repetidas, decisiones y el manual con la regla) y leer un extracto. Mandás una captura del último paso y una línea. Individual |
 | 4 | Corta, en equipos de 3, sobre la revisión de una recomendación del agente. Se publica con la clase |
 
 ## El final: tu propio caso de negocio
