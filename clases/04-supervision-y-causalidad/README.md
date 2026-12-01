@@ -23,13 +23,21 @@ respuesta correcta sea abstenerse.
 
 ## Entrega
 
-Corta, en equipos de 3, sobre la revisión de una recomendación del agente. Se publica con la clase.
+[Repetir la demo y leer](../../tareas/04-repetir-la-demo-y-leer.md), como las entregas 2 y 3: bajar el agente de
+nuevo, repetir en tu computadora los pasos de la demo, en el mismo orden, y leer un extracto de una de las
+lecturas. Mandás una captura del paso 5 y una línea sobre la lectura. Individual, una hora, antes de la clase 5,
+por el portal UM.
+
+Desde esta clase está también la guía del [trabajo final](../../tareas/05-final-tu-propio-caso.md). La recorremos
+paso a paso en la clase 5.
 
 ## Lecturas
 
-- Miguel A. Hernán y James M. Robins (2020). [Causal Inference: What If](https://miguelhernan.org/whatifbook). *Chapman & Hall/CRC*. Una selección de la Parte I.
-- Amit Sharma y Emre Kiciman (2020). [DoWhy: An End-to-End Library for Causal Inference](https://arxiv.org/abs/2011.04216). *arXiv*. Las cuatro etapas.
-- Matej Zečević et al. (2023). [Causal Parrots: Large Language Models May Talk Causality But Are Not Causal](https://arxiv.org/abs/2308.13067). *Transactions on Machine Learning Research*. Hablar de causalidad no es razonar causalmente.
+Para la entrega 4, elegí una y leé el extracto indicado (30 a 40 minutos).
+
+- Miguel A. Hernán y James M. Robins (2020). [Causal Inference: What If](https://miguelhernan.org/whatifbook). *Chapman & Hall/CRC*. Los capítulos 1 y 3 de la Parte I: qué es un efecto causal, intercambiabilidad y positividad.
+- Amit Sharma y Emre Kiciman (2020). [DoWhy: An End-to-End Library for Causal Inference](https://arxiv.org/abs/2011.04216). *arXiv*. La introducción y las cuatro etapas: modelar, identificar, estimar y refutar.
+- Matej Zečević et al. (2023). [Causal Parrots: Large Language Models May Talk Causality But Are Not Causal](https://arxiv.org/abs/2308.13067). *Transactions on Machine Learning Research*. La introducción y las conclusiones: hablar de causalidad no es razonar causalmente.
 
 Para ampliar:
 

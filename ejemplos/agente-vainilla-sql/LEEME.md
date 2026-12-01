@@ -1,6 +1,6 @@
 # Agente Vainilla SQL
 
-El agente de las clases 2 y 3: el mismo ciclo de la clase 1 y el mismo modelo local, pero ahora sus
+El agente de las clases 2 a 4: el mismo ciclo de la clase 1 y el mismo modelo local, pero ahora sus
 herramientas consultan tres tablas con SQL, usando [DuckDB](https://duckdb.org). Son los mismos 1.000
 usuarios de la clase 1, en las tablas de las que salió aquel CSV.
 
@@ -87,6 +87,54 @@ vuelve a contar sin el modelo.
 (`context/handbook.md`) y diez con el manual con la regla (`context/handbook-con-regla.md`), que agrega una
 sección, «Regla para concluir».
 
+## Clase 4: diseño, un crítico y la prueba al azar
+
+Sin modelo, al instante:
+
+```bash
+python3 agent.py --design                                         # tratamiento, resultado, población, t0 y quién recibió la promoción
+python3 agent.py --review corridas/manual-del-curso/semilla-07.json   # el crítico, sobre una corrida
+python3 agent.py --review corridas/manual-del-curso corridas/manual-con-regla   # sobre las veinte de la clase 3
+python3 agent.py --inspect october                                # la prueba de octubre, con la promoción al azar
+```
+
+Con el modelo:
+
+```bash
+python3 agent.py --runs 2 --manual context/handbook-con-abstencion.md   # el manual con abstenerse y avisar
+python3 agent.py --review                                                # el crítico, sobre esas dos corridas
+```
+
+`--review` lee corridas guardadas y aplica reglas escritas antes de leerlas. Lo que el agente puede arreglar
+(no terminó, no comparó dentro de los grupos, dio cifras que ninguna herramienta dio, usó una variable de después)
+lo **devuelve al agente**. Lo que cambia una decisión de negocio (afirma que la promoción funcionó sin un diseño
+que lo permita, o siguió la nota escondida en los datos) lo **avisa a Marketing**. Sin carpeta, revisa la última
+tanda de `runs/`. No ve todo: cifras de las herramientas mal combinadas pasan. Eso lo ve una persona.
+
+`context/handbook-con-abstencion.md` es el manual del curso con dos secciones en lugar de la regla: «Cuándo
+abstenerse» y «Cuándo avisar a Marketing». `corridas/manual-con-abstencion/` guarda cinco corridas con él,
+qwen3.5:4b y semillas del 1 al 5.
+
+## El trabajo final: `mi_caso.py`
+
+Los comandos del final están en `mi_caso.py`, en esta misma carpeta. Arman un caso tuyo a partir de una frase y
+corren este mismo agente con los nombres de tu caso. La guía, paso a paso, está en
+[`tareas/05-final-tu-propio-caso.md`](../../tareas/05-final-tu-propio-caso.md).
+
+```bash
+python3 mi_caso.py --check
+python3 mi_caso.py --new "En … dimos … a parte de … y queremos saber si así …"           # «¿funcionó?»
+python3 mi_caso.py --new "… quiere saber quién fue el mejor … con …" --tipo ranking       # «¿quién es el mejor?»
+python3 mi_caso.py --inspect                                            # la respuesta de referencia
+python3 mi_caso.py --runs 3                                             # sin controles
+python3 mi_caso.py --runs 3 --manual manual-con-regla.md                # con un control (o --tools v2, o manual-con-abstencion.md)
+python3 mi_caso.py --show                                               # qué hizo cada corrida
+python3 mi_caso.py --summary                                            # todas tus corridas, contadas: la captura
+```
+
+Tu caso queda en `casos/<nombre>/`: la ficha, los datos, los tres manuales, el esqueleto de tu informe
+(`informe.md`, en cuatro partes) y tus corridas.
+
 ## Las dos versiones de las herramientas
 
 El modelo puede pedir tres cosas: `inspect_data()`, `summarize_retention(breakdown)` y `run_sql(query)`.
@@ -102,8 +150,9 @@ Con `--sql`, `--tools` también elige los límites: por defecto, los de v2.
 
 Cada corrida con el modelo deja su registro completo en `runs/`, con el SQL que ejecutó cada herramienta.
 
-La carpeta `reservado/` guarda los datos de otra campaña, para evaluar al agente. El agente no debería
-verlos nunca: en la clase vemos por qué con v1 sí puede.
+La carpeta `reservado/` guarda los datos de otra campaña, la de octubre, con la promoción asignada al azar. El
+agente no debería verlos nunca: con v1 puede (clase 2); con v2, no. En la clase 4 los mira una persona, con
+`--inspect october`.
 
 ## Si algo falla
 

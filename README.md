@@ -21,8 +21,8 @@ confiar en lo que devuelve. Todo es gratis y corre en tu computadora.
 | 1 | [De un prompt a un agente auditable](clases/01-agente-y-contrato/) | ¿Qué evidencia necesitamos para confiar en un resultado? | Instalar y leer (individual) |
 | 2 | [Herramientas, datos y límites del agente](clases/02-herramientas-y-datos/) | ¿Qué puede hacer el agente con los datos y cómo sabemos que lo hizo bien? | Repetir la demo y leer (individual) |
 | 3 | [Confiabilidad entre corridas](clases/03-confiabilidad/) | ¿El agente llega a la misma conclusión si lo ejecutamos de nuevo? | Repetir la demo y leer (individual) |
-| 4 | [Supervisión humana y afirmaciones causales](clases/04-supervision-y-causalidad/) | ¿La recomendación corresponde a un efecto identificado? | Corta, sobre una revisión |
-| 5 | [Evaluar y defender un agente confiable](clases/05-evaluacion-y-defensa/) | ¿El sistema resiste una evaluación independiente? | El final: tu propio caso de negocio |
+| 4 | [Supervisión humana y afirmaciones causales](clases/04-supervision-y-causalidad/) | ¿La recomendación corresponde a un efecto identificado? | Repetir la demo y leer (individual) |
+| 5 | [Evaluar y defender un agente confiable](clases/05-evaluacion-y-defensa/) | ¿El sistema resiste una evaluación independiente? | [El final: tu propio caso](tareas/05-final-tu-propio-caso.md) |
 
 Las diapositivas y el código de cada clase se publican en su carpeta cuando hacen falta.
 
@@ -32,7 +32,7 @@ Las diapositivas y el código de cada clase se publican en su carpeta cuando hac
 |---|---|
 | Cuatro entregas cortas, de las clases 1 a 4 | 40% (10% cada una) |
 | Participación en talleres y discusiones, con el desafío de la clase 1 | 20% |
-| El final: tu propio caso de negocio, como el de la clase 1 pero con tus datos, tus controles y tu auditoría. Informe y defensa en la clase 5 | 40% |
+| El final: tu propio caso, con tus datos, un control y tu auditoría. Informe en cuatro partes, hasta el viernes 4/12 a las 23:59, individual o en grupos de hasta 3 | 40% |
 
 Lo que queda para la casa no pasa de un par de horas por clase. Detalle y rúbrica en [`tareas/`](tareas/).
 
