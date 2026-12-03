@@ -32,7 +32,7 @@ Las diapositivas y el código de cada clase se publican en su carpeta cuando hac
 |---|---|
 | Cuatro entregas cortas, de las clases 1 a 4 | 40% (10% cada una) |
 | Participación en talleres y discusiones, con el desafío de la clase 1 | 20% |
-| El final: tu propio caso, con tus datos, un control y tu auditoría. Informe en cuatro partes, hasta el viernes 4/12 a las 23:59, individual o en grupos de hasta 3 | 40% |
+| El final: tu propio caso, con tus datos, un control y tu auditoría. Informe en cuatro partes, hasta el domingo 6/12 a las 23:59, individual o en grupos de hasta 3 | 40% |
 
 Lo que queda para la casa no pasa de un par de horas por clase. Detalle y rúbrica en [`tareas/`](tareas/).
 

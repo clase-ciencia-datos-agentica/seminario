@@ -9,21 +9,24 @@ presupuestos comunes; calibrar revisores automáticos; entregar un resultado def
 
 | Minutos | Bloque | Qué hacemos |
 |---|---|---|
-| 00–15 | Un caso nuevo | Un informe del agente sin controles sobre un caso armado a partir de una frase, y lo que sabemos que el agente no sabe |
-| 15–35 | Cómo se evalúa un agente | Decidir antes de correr qué cuenta como buena respuesta; un caso con respuesta conocida; cambiar una sola cosa e informar el costo; quién revisa: una regla, una persona o un modelo como juez |
-| 35–95 | El final, paso a paso | Los cinco pasos de la guía del final, en vivo, con un caso parecido a los de ustedes |
-| 95–110 | La reflexión | Qué va en cada sección, cómo se evalúa y qué cuesta puntos |
-| 110–120 | Cierre | Cinco clases en una tabla, y el plazo del final |
+| 00–15 | Un caso nuevo | ¿Quién fue el mejor jugador del Mundial?, y lo que sabemos que el agente no sabe |
+| 15–35 | Cómo se evalúa un agente | Decidir antes de correr, cambiar una sola cosa y elegir quién revisa |
+| 35–95 | El final, paso a paso | Sus siete pasos, en vivo, con el caso del Mundial |
+| 95–110 | El informe | Las cuatro partes, cómo se evalúa y qué cuesta puntos |
+| 110–120 | Cierre | Cinco clases en una tabla, y el plazo del domingo |
 
 **Ejercicio central:** comparar el agente sin controles y con un control, con el mismo modelo, los mismos datos y
 las mismas semillas, en un caso con respuesta conocida, y leer los registros además de contar los veredictos.
 
 ## Entrega
 
-El final: [tu propio caso](../../tareas/05-final-tu-propio-caso.md). El modelo arma los datos a partir de una frase
-tuya; corrés el agente sin controles, elegís un control de las clases 2 a 4 y lo aplicás; mandás la captura de
-`--summary` y una reflexión. Individual o en grupos de hasta 3, hasta el viernes 4/12 a las 23:59, por el portal UM.
-No hay defensa: la demo de esta clase es el recorrido.
+El final: [tu propio caso](../../tareas/05-final-tu-propio-caso.md), en siete pasos que piensan ustedes: (1) la
+pregunta y tu caso, (2) la respuesta de tu agente vainilla, (3) un problema que querés evitar, (4) el control, en el
+manual, (5) correr de nuevo, (6) ¿lo arregló? y (7) documentar y reflexionar. Los comandos de cada paso están en la
+guía. Mandás un informe en PDF, con la captura de `--summary`. Individual o en grupos de hasta 3, hasta el
+**domingo 6/12 a las 23:59**, por el portal UM. No hay defensa: la demo de esta clase es el recorrido.
+
+Un ejemplo completo del informe, el del caso del Mundial: [informe-ejemplo.md](informe-ejemplo.md).
 
 ## Lecturas
 

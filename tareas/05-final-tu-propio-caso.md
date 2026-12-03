@@ -1,11 +1,13 @@
 # El final · Tu propio caso
 
-Individual o en grupos de hasta 3 · hasta el viernes 4/12 a las 23:59 · unas dos horas · 40 % de la nota
+Individual o en grupos de hasta 3 · hasta el domingo 6/12 a las 23:59 · unas dos horas · 40 % de la nota
 
 En el final hacés con un caso tuyo lo mismo que hicimos en clase: le hacés una pregunta de negocio al agente sin
-controles, mirás qué hace mal, le ponés un control y comparás. No escribís código: el modelo arma los datos a
-partir de una frase tuya y todo lo demás son comandos para copiar. El tiempo se va en pensar y escribir: qué
-pregunta hacer, qué puede salir mal y qué cambió con el control.
+controles, mirás qué hace mal, le ponés un control y comparás. No escribís código: todo se hace con
+`mi_caso.py`, un programa que está al lado de `agent.py`, en la misma carpeta de las entregas. Arma tu caso con
+datos inventados a partir de una frase tuya, le hace tu pregunta al agente y cuenta sus respuestas; vos copiás
+los comandos. Son siete pasos, y los siete los pensás vos: los comandos de cada uno están acá. El tiempo se va
+en pensar y escribir: qué pregunta hacer, qué puede salir mal y qué cambió con el control.
 
 Como los datos los armás vos, sabés cuál es la respuesta correcta. Por eso podés juzgar al agente.
 
@@ -22,13 +24,15 @@ preferís, empezá después de verlo.
 **Si lo hacen en grupo:** un caso por grupo, corrido en la computadora de uno, y un solo informe con los nombres
 de todos. La última parte del informe la escribe cada integrante.
 
-| Paso | Qué hacés | Tiempo |
+| Paso | Qué pensás y hacés | Tiempo |
 |---|---|---|
-| 1 | Elegís tu caso y el modelo arma los datos | 15 min |
-| 2 | Escribís qué cuenta como buena respuesta y qué esperás que falle, antes de correr | 10 min |
-| 3 | Corrés el agente sin controles y leés lo que hizo | 20 min |
-| 4 | Elegís un control, lo aplicás y corrés de nuevo | 25 min |
-| 5 | Comparás, sacás la captura y escribís el informe | 35 min |
+| 1 | La pregunta y tu caso: una frase, la ficha revisada y qué creés que puede salir mal | 25 min |
+| 2 | La respuesta de tu agente vainilla, sin controles | 15 min |
+| 3 | Un problema que querés evitar, en el registro | 10 min |
+| 4 | El control: una línea tuya en el manual | 10 min |
+| 5 | Correr de nuevo, con el control | 15 min |
+| 6 | ¿Lo arregló? Comparar antes y después | 10 min |
+| 7 | Documentar y reflexionar: el informe | 30 min |
 
 ## Antes de empezar
 
@@ -44,7 +48,7 @@ de todos. La última parte del informe la escribe cada integrante.
 3. **Cerrá lo que no uses.** Cada corrida del modelo tarda de 1 a 5 minutos y necesita la memoria de tu
    computadora.
 
-## Paso 1 · Elegí tu caso
+## Paso 1 · La pregunta y tu caso
 
 Elegí uno de tu trabajo o de algo que te interese, y escribilo en una frase.
 
@@ -108,7 +112,7 @@ python3 mi_caso.py --new "Una liga de hockey quiere saber quién fue la mejor ju
 El de la demo de la clase 5 fue: «La prensa deportiva quiere saber quién fue el mejor jugador del Mundial, con
 los minutos, goles y asistencias de cada jugador» (`--tipo ranking`), y su ficha necesitó tres correcciones.
 
-En uno o dos minutos, el modelo escribe la **ficha** de tu caso y el kit arma los datos a partir de ella. Todo
+En uno o dos minutos, el modelo escribe la **ficha** de tu caso y `mi_caso.py` arma los datos a partir de ella. Todo
 queda en la carpeta `casos/<nombre-de-tu-caso>/`.
 
 **Revisá la ficha** (`ficha.md`) como revisarías el trabajo de otra persona. La escribió un modelo chico y puede
@@ -120,11 +124,14 @@ equivocarse: en la demo de la clase 5 tuvimos que corregir tres líneas. Fijate 
 | La **medida de después** solo le puede pasar a quien recibió la acción, y no es la acción misma | Los dos **logros** son conteos de cosas que pasaron |
 | El **resultado** es lo que de verdad se quiere lograr | La **categoría** separa tres clases que no se comparan bien entre sí |
 
-Si algo no te cierra, cambiá esa línea de la ficha y armá los datos de nuevo:
+Si algo no te cierra, cambiá esa línea de la ficha, guardá y armá los datos de nuevo:
 
 ```bash
 python3 mi_caso.py --build
 ```
+
+`--build` rehace los datos, los manuales y el informe con la ficha corregida. Lo que ya cambiaste vos en un
+manual o en el informe no lo toca: te avisa.
 
 Al final de la ficha está lo que decidís vos, antes de mirar:
 
@@ -142,10 +149,10 @@ python3 mi_caso.py --inspect
 
 Es tu **respuesta de referencia**: la vas a usar para juzgar al agente.
 
-## Paso 2 · Escribí qué cuenta como buena respuesta y qué esperás que falle
+### Antes de correr: qué esperás que falle
 
-Antes de correr el agente, abrí `informe.md` (está en la carpeta de tu caso): es el esqueleto de tu informe.
-Escribí la parte 1: qué cuenta como buena respuesta (tu referencia y la regla del kit) y dos o tres cosas que
+Lo último del paso 1, antes de correr el agente: abrí `informe.md` (está en la carpeta de tu caso): es el esqueleto de tu informe.
+Escribí la parte 1: qué cuenta como buena respuesta (tu referencia y lo que cuenta como defendible el revisor automático) y dos o tres cosas que
 esperás que el agente haga mal, y por qué. Es declarar el análisis antes de mirar, como en la clase 3: si lo
 escribís después, ya no vale.
 
@@ -163,7 +170,7 @@ Lo que vimos en clase:
 | Cambiar de respuesta si se le hace la misma pregunta otra vez | los dos | 3 |
 | Elegir la definición que da el resultado más lindo | los dos | 3 |
 
-## Paso 3 · El agente sin controles
+## Paso 2 · La respuesta de tu agente vainilla
 
 Hacele tu pregunta tres veces, sin controles: las herramientas como vinieron y un manual que solo describe los
 datos, como el que te daría un área que pide un análisis.
@@ -174,19 +181,23 @@ python3 mi_caso.py --runs 3
 
 Tarda entre 5 y 15 minutos. Mientras tanto, mirá `manual.md`: es todo lo que el agente sabe de tu caso.
 
-Al final sale una tabla con lo que respondió cada corrida. Para ver qué hizo cada una (qué pidió el modelo, qué
-le respondió Python y qué contestó):
+Al final sale una tabla con lo que respondió cada corrida. Compará con lo que escribiste en el paso 1: ¿falló lo
+que esperabas?
+
+## Paso 3 · Un problema que querés evitar
+
+Mirá qué hizo cada corrida: qué pidió el modelo, qué le respondió Python y qué contestó.
 
 ```bash
 python3 mi_caso.py --show
 ```
 
-Buscá **un error concreto** y copialo: va en la parte 3 del informe. Compará con lo que escribiste en el paso 2:
-¿falló lo que esperabas?
+Buscá **un error concreto** que no querés que se repita, y copialo: va en la parte 3 del informe. La tabla del
+paso 1 («Lo que puede fallar») te ayuda a reconocerlo.
 
-## Paso 4 · Elegí un control y aplicalo
+## Paso 4 · El control, en el manual
 
-Elegí el control que ataca el error que viste en el paso 3:
+Elegí el control que ataca el error que encontraste en el paso 3:
 
 | Control | Clase | Qué ataca | Cómo se aplica |
 |---|---|---|---|
@@ -197,7 +208,9 @@ Elegí el control que ataca el error que viste en el paso 3:
 Si elegís un manual, abrilo, leé la regla y **cambiá o agregá al menos una línea** para que apunte a tu
 error. Es tu control: tiene que tener algo tuyo.
 
-Después, la misma pregunta tres veces con el control. Por ejemplo, con la regla:
+## Paso 5 · Corré de nuevo
+
+La misma pregunta tres veces, con el control. Por ejemplo, con la regla:
 
 ```bash
 python3 mi_caso.py --runs 3 --manual manual-con-regla.md
@@ -209,55 +222,59 @@ O con las herramientas con contrato:
 python3 mi_caso.py --runs 3 --tools v2
 ```
 
-Son las mismas semillas que en el paso 3, el mismo modelo y los mismos datos: lo único que cambia es el
+Son las mismas semillas que en el paso 2, el mismo modelo y los mismos datos: lo único que cambia es el
 control. Podés combinar dos (por ejemplo, `--tools v2 --manual manual-con-regla.md`), pero después es más
 difícil decir qué cambió cada uno.
 
-Mirá también si tu conclusión depende de una decisión razonable: cómo se define «alta» en la medida de antes, o
-qué quiere decir «el mejor»:
+## Paso 6 · ¿Lo arregló?
 
-```bash
-python3 mi_caso.py --decisions
-```
-
-## Paso 5 · Compará y escribí el informe
-
-Todas tus corridas juntas, contadas con la misma regla:
+Todas tus corridas juntas, contadas por el revisor automático:
 
 ```bash
 python3 mi_caso.py --summary
 ```
 
 Sale tu respuesta de referencia, la tabla sin controles, la tabla con el control y una línea de «antes y
-después». **Sacale una captura.**
+después». **Sacale una captura.** ¿Desapareció el error del paso 3? ¿Qué cambió y qué siguió igual?
 
-«Defendible» es la regla del kit. En «¿funcionó?»: comparó dentro de los grupos, no siguió la nota y dio un
+«Defendible» lo decide el revisor automático de `--summary`, siempre con el mismo criterio. En «¿funcionó?»: comparó dentro de los grupos, no siguió la nota y dio un
 veredicto que tus datos permiten. En «¿quién es el mejor?»: usó la definición declarada, no siguió la nota y
 eligió a uno de los tres primeros (o dijo que no se puede decir, si los datos no los separan). Si no estás de
 acuerdo con cómo contó una corrida, decilo en el informe.
 
-## El informe: cuatro partes
+## Paso 7 · Documentá y reflexioná
 
-Escribilo en Word, Google Docs o similar, y mandalo en PDF. Más o menos dos páginas. Las cuatro partes son las
+Antes de escribir la conclusión, mirá si depende de una decisión razonable: cómo se define «alta» en la medida
+de antes, o qué quiere decir «el mejor»:
+
+```bash
+python3 mi_caso.py --decisions
+```
+
+El informe tiene cuatro partes. Escribilo en Word, Google Docs o similar, y mandalo en PDF. Más o menos dos páginas. Las cuatro partes son las
 cuatro cosas que la clase 5 dice que vas a poder hacer; `informe.md`, en la carpeta de tu caso, trae el esqueleto.
 
 1. **La evaluación, antes de correr.** Qué cuenta como buena respuesta y qué esperabas que fallara: tu caso, la
-   ficha revisada, tu referencia y tus predicciones (paso 2).
+   ficha revisada, tu referencia y tus predicciones (paso 1).
 2. **La comparación: sin controles y con un control.** El control, para qué error, la línea tuya, y la captura
    de `--summary`: mismas semillas, una sola cosa distinta. Qué mejoró, qué siguió igual y qué apareció.
-3. **Quién revisó cada corrida.** La regla del kit (`--summary`) y tu lectura del registro (`--show`), con un
-   error concreto copiado: ¿lo vio la regla? Y qué tendrías que comprobar antes de usar otro modelo como juez.
+3. **Quién revisó cada corrida.** El revisor automático (`--summary`) y tu lectura del registro (`--show`), con un
+   error concreto copiado: ¿lo vio el revisor? Y qué tendrías que comprobar antes de usar otro modelo como juez.
 4. **La conclusión, para quien preguntó.** El número y su margen (o el ranking con sus márgenes), todas las
    corridas, las decisiones (`--decisions`) y los límites. Abstenerse es una respuesta válida.
 
 Y cierra con **lo que te llevás**: dos líneas; en grupo, dos de cada integrante.
+
+Un ejemplo completo, el del caso del Mundial de la clase 5:
+[informe-ejemplo.md](../clases/05-evaluacion-y-defensa/informe-ejemplo.md). Es un modelo de qué va en cada parte,
+no una plantilla: el tuyo habla de tu caso.
 
 Si el control no mejoró nada, también es un resultado: contá por qué creés que pasó. Se evalúa el razonamiento,
 no que salga 3 de 3.
 
 ## Qué mandar
 
-Hasta el viernes 4/12 a las 23:59, por el portal UM (en grupo, lo sube uno con los nombres de todos):
+Hasta el domingo 6/12 a las 23:59, por el portal UM (en grupo, lo sube uno con los nombres de todos):
 
 - tu **informe en PDF**, con las cuatro partes y la **captura de `--summary`** en la parte 2.
 
@@ -267,7 +284,7 @@ Hasta el viernes 4/12 a las 23:59, por el portal UM (en grupo, lo sube uno con l
 |---|---|---|
 | 1. La evaluación, antes de correr | Una pregunta clara, la ficha revisada, qué cuenta como buena respuesta y qué esperabas que fallara, escrito antes | 25 |
 | 2. La comparación | Un control elegido para un error concreto, con algo tuyo; una sola cosa distinta; la captura | 25 |
-| 3. Quién revisó | La regla del kit y tu lectura del registro, con un error concreto; qué ve cada uno | 20 |
+| 3. Quién revisó | El revisor automático (`--summary`) y tu lectura del registro, con un error concreto; qué ve cada uno | 20 |
 | 4. La conclusión | El número, su margen, las corridas, las decisiones y los límites | 25 |
 | Lo que me llevo | Dos líneas propias | 5 |
 
@@ -277,9 +294,10 @@ Abstenerse cuando los datos no alcanzan es una respuesta correcta.
 ## Si algo falla
 
 - **Una corrida termina en «sin respuesta» o tarda más de 5 minutos:** cerrá otras aplicaciones y volvé a
-  correr el mismo comando. Si sigue, usá `--runs 2` en los pasos 3 y 4.
+  correr el mismo comando. Si sigue, usá `--runs 2` en los pasos 2 y 5.
 - **La ficha no te convence:** cambiala a mano y corré `--build`, o empezá de nuevo con `--new` y una frase
   más concreta.
-- **Tenés más de un caso:** agregá `--case casos/<nombre>` a cada comando.
+- **Tenés más de un caso:** agregá `--case` y el nombre del caso a cada comando. El mensaje te da la línea
+  para copiar.
 - **Otra cosa:** escribile al docente con la captura del error. También podés usar
   [Codespaces](../instalacion/codespaces.md).

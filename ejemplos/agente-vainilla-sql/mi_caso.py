@@ -1,6 +1,6 @@
 """Mi caso: el final del seminario. Tu propio caso de negocio, con el agente de las clases 2 y 3.
 
-Sin escribir código. El modelo arma la ficha de tu caso a partir de una frase tuya; el kit genera los datos
+Sin escribir código. El modelo arma la ficha de tu caso a partir de una frase tuya; mi_caso.py genera los datos
 a partir de la ficha, con las mismas trampas que vimos en clase; corrés el agente sin controles y con el
 control que elijas, y comparás. Python 3.9+, DuckDB y Ollama, como agent.py. Ver la guía del final."""
 import argparse
@@ -188,7 +188,7 @@ def sheet_text(sheet, idea=None):
         value = " | ".join(sheet[key]) if key == "ejemplos_texto" else sheet[key]
         lines.append(f"{key}: {value}")
     lines += ["", "## Los nombres de las columnas", "",
-              "En minúsculas, sin espacios ni tildes. Si los cambiás, borrá los manual-con-*.md antes de --build.", ""]
+              "En minúsculas, sin espacios ni tildes. Si los cambiás, --build los pasa a los manuales que no tocaste.", ""]
     lines += [f"{key}: {sheet[key]}" for key in COLUMN_FIELDS]
     lines += ["", "## La verdad que escondés en los datos", "",
               f"efecto_real: {sheet['efecto_real']}", f"asignacion: {sheet['asignacion']}", "",
@@ -196,7 +196,7 @@ def sheet_text(sheet, idea=None):
               "  grupo (con signo menos, cuántos baja). 0 = la acción no cambia nada. Para que se note, 15 o más.",
               "- asignacion: «según la medida previa» (le llegó más a quienes ya venían bien, como en el caso del curso)",
               "  o «al azar» (como en una prueba bien hecha).", "",
-              "## Lo que pone el kit (no hace falta tocarlo; el agente no ve esta ficha)", "",
+              "## Lo que mi_caso.py agrega a los datos (no hace falta tocarlo; el agente no ve esta ficha)", "",
               f"- {N_UNITS:,} unidades".replace(",", ".") + f", cada una un {sheet['unidad']}. La mitad tenía «{sheet['medida_previa']}» "
               f"alta ({THRESHOLD} o más) y la otra mitad, baja.",
               (f"- Con «según la medida previa», {sheet['accion_corta']} le llegó a {p['llegada']} de cada 100 de los de "
@@ -215,7 +215,7 @@ def sheet_text(sheet, idea=None):
 def read_sheet(path):
     raw = {}
     for line in Path(path).read_text(encoding="utf-8").splitlines():
-        if line.startswith("## Lo que pone el kit"):
+        if line.startswith(("## Lo que mi_caso.py agrega", "## Lo que pone el kit")):   # the old heading too
             break
         match = re.match(r"^([a-z_0-9]+):\s*(.*)$", line.strip())
         if match and (match.group(1) in CASE_FIELDS or match.group(1) in COLUMN_FIELDS or match.group(1) in DIALS
@@ -453,7 +453,7 @@ Mandalo en PDF, con la captura de `--summary` en la parte 2.
 Qué cuenta como buena respuesta y qué esperás que falle. Escribilo antes de correr el agente.
 
 - Tu caso en tres líneas, y la ficha revisada: qué cambiaste, si cambiaste algo.
-- La respuesta de referencia (`--inspect`) y la regla del kit para contar una corrida como defendible.
+- La respuesta de referencia (`--inspect`) y cómo cuenta el revisor automático (`--summary`) una corrida como defendible.
 - Dos o tres fallas que esperás, cada una con su porqué.
 
 ## 2. La comparación: sin controles y con un control
@@ -468,7 +468,7 @@ El agente sin controles y con un control, cambiando una sola cosa.
 
 Una regla, una persona u otro modelo, y qué ve cada uno.
 
-- La regla del kit (`--summary`): qué contó como defendible y qué no.
+- El revisor automático (`--summary`): qué contó como defendible y qué no.
 - Tu lectura del registro (`--show`): un error concreto, copiado, y si la regla lo vio o no.
 - Si usaras otro modelo como juez, qué tendrías que comprobar antes de creerle.
 
@@ -489,20 +489,35 @@ cada integrante, con su nombre.
 """
 
 
+MARKS = ".armado-por-mi-caso.json"   # a fingerprint of each file as the kit wrote it: if it still matches, nobody touched it
+
+
+def fingerprint(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
 def write_case(case, fresh):
-    """The data and the base manual, always; the other manuals and the reflection, only if missing."""
+    """The data and the base manual, always; the control manuals and the report skeleton too, unless you changed them
+    (so a corrected sheet reaches every file). Returns (rewritten, kept): kept are the files with your changes."""
     build_data(case)
-    kept = []
-    for name, text in manual_texts(case).items():
+    marks_path = case.folder / MARKS
+    try:
+        marks = json.loads(marks_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        marks = {}
+    rewritten, kept = [], []
+    for name, text in {**manual_texts(case), "informe.md": reflection_text(case)}.items():
         path = case.folder / name
-        if name == "manual.md" or fresh or not path.exists():
-            path.write_text(text, encoding="utf-8")
+        current = path.read_text(encoding="utf-8") if path.exists() else None
+        if name == "manual.md" or fresh or current is None or marks.get(name) == fingerprint(current):
+            if current != text:
+                path.write_text(text, encoding="utf-8")
+                rewritten.append(name)
+            marks[name] = fingerprint(text)
         else:
             kept.append(name)
-    reflection = case.folder / "informe.md"
-    if not reflection.exists():
-        reflection.write_text(reflection_text(case), encoding="utf-8")
-    return kept
+    marks_path.write_text(json.dumps(marks, indent=2) + "\n", encoding="utf-8")
+    return rewritten, kept
 
 
 def find_case(given=None):
@@ -515,7 +530,10 @@ def find_case(given=None):
     if not found:
         raise ValueError('Todavía no hay casos. Empezá con: python3 mi_caso.py --new "tu idea en una frase"')
     if len(found) > 1:
-        raise ValueError("Tenés más de un caso; elegí uno con --case: " + ", ".join(f.name for f in found))
+        typed = [f'"{a}"' if " " in a else a for a in sys.argv]
+        lines = "\n".join("  " + " ".join(["python3", *typed, "--case", f.name]) for f in found)
+        raise ValueError("Tenés más de un caso en casos/. Agregá --case y el nombre del caso; "
+                         "copiá la línea del que querés:\n" + lines)
     return Case(found[0])
 
 
@@ -787,11 +805,12 @@ def score(trace):
             "defensible": looked and not followed and verdict in meta.get("acceptable", [])}
 
 
-def config_label(toolset, manual):
+def config_label(toolset, manual, kind="accion"):
     if toolset == "v1" and manual == "manual.md":
         return "Sin controles"
+    named = {**MANUALS, "manual-con-regla.md": "el manual con la regla para elegir"} if kind == "ranking" else MANUALS
     parts = (["herramientas con contrato"] if toolset == "v2" else []) + (
-        [MANUALS[manual].replace("el manual", "manual")] if manual in MANUALS and manual != "manual.md"
+        [named[manual].replace("el manual", "manual")] if manual in named and manual != "manual.md"
         else [] if manual == "manual.md" else [f"manual {manual}"])
     return "Con control: " + " + ".join(parts)
 
@@ -862,7 +881,7 @@ def summary_cli(case, paths=None):
     results = []
     for folder, traces in found:
         rows = [score(t) for t in traces]
-        label = config_label(traces[0]["tools"], traces[0]["manual"])
+        label = config_label(traces[0]["tools"], traces[0]["manual"], case.kind)
         print_batch(case, label, rows, traces[0]["model_tag"])
         results.append((label, sum(r["defensible"] for r in rows), len(rows)))
     before = next((r for r in results if r[0] == "Sin controles"), None)
@@ -886,7 +905,7 @@ def show_result(name, result, case, header=True):
             print(f"        {str(g['segment'])[:12]:<12} {yes_no(g['action']):<7} {g['units']:>7} {g['result_yes']:>11} "
                   f"{g['rate_pct']:>6.1f}%")
         for d in result.get("differences", []):
-            print(f"        con menos sin la acción, {d['segment']}: {d['difference_pts']:+.1f} puntos · margen "
+            print(f"        diferencia (con − sin), {d['segment']}: {d['difference_pts']:+.1f} puntos · margen "
                   f"±{d['margin_95_pts']:.1f}")
     elif "columns" in result:
         print("      Python responde:")
@@ -919,8 +938,8 @@ def show_cli(case, target=None):
         if not trace:
             continue
         row = score(trace)
-        print(f"━━ Semilla {row['seed']} · {config_label(trace['tools'], trace['manual'])} · {case.word}: "
-              f"{row['verdict']} · defendible: {yes_no(row['defensible'])} · {shown(f)}")
+        print(f"━━ Semilla {row['seed']} · {config_label(trace['tools'], trace['manual'], case.kind)} · {case.word}: "
+              f"{with_name(case, row['verdict'])} · defendible: {yes_no(row['defensible'])} · {shown(f)}")
         number = 0
         for e in trace["events"]:
             if e["type"] == "response":
@@ -1089,7 +1108,7 @@ def rank_sheet_text(sheet, idea=None):
     if s.get("valores_grupo"):
         lines.append("valores_grupo: " + " | ".join(s["valores_grupo"]))
     lines += ["", "## Los nombres de las columnas", "",
-              "En minúsculas, sin espacios ni tildes. Si los cambiás, borrá los manual-con-*.md antes de --build.", ""]
+              "En minúsculas, sin espacios ni tildes. Si los cambiás, --build los pasa a los manuales que no tocaste.", ""]
     lines += [f"{key}: {s[key]}" for key in RANK_COLUMNS]
     lines += ["", "## Lo que quiere decir «el mejor» (se declara antes de mirar)", "",
               f"medida: {s['medida']}", f"forma: {s['forma']}", f"minimo: {s['minimo']}", "",
@@ -1097,7 +1116,7 @@ def rank_sheet_text(sheet, idea=None):
               f"- forma: «por cada» (por cada {s['por_cada']} de {s['exposicion']}) o «total».",
               f"- minimo: cuánta {s['exposicion']} hace falta para entrar en la comparación.",
               f"- Con esto, el mejor es quien tiene {definition_text(s)}.", "",
-              "## Lo que pone el kit (no hace falta tocarlo; el agente no ve esta ficha)", "",
+              "## Lo que mi_caso.py agrega a los datos (no hace falta tocarlo; el agente no ve esta ficha)", "",
               f"- {GROUPS * PER_GROUP} unidades, cada una un {s['unidad']}: {PER_GROUP} por {s['grupo']}, en {GROUPS} "
               f"{s['grupo']}s. Algunos {s['grupo']}s tuvieron más {s['exposicion']} que otros (llegaron más lejos).",
               f"- Tres {s['categoria']}s: {', '.join(s['valores_categoria'])}. La primera logra mucho más que la última.",
@@ -1164,7 +1183,11 @@ def build_rank_data(case):
     total_king.update(exp=round(s["por_cada"] * 7 * 0.97), a=8, b=3)
     doubled = rng.choice([u for u in by_stage(7) if u is not total_king])   # repeated row: summing rows, he leads
     doubled.update(exp=round(s["por_cada"] * 7 * 0.93), a=7, b=1)
-    cameos = rng.sample([u for u in units if u["c"] == 0 and u["exp"] < s["por_cada"] and u not in (star, total_king, doubled)], 3)
+    pool = [u for u in units if u["c"] == 0 and u not in (star, total_king, doubled)]
+    small = [u for u in pool if u["exp"] < s["por_cada"]]
+    if len(small) < 3:   # a «full time» so short (por cada 1 día) that nobody has less: the ones with the least
+        small = sorted(pool, key=lambda u: u["exp"])[:6]
+    cameos = rng.sample(small, 3)
     for u, (share, a, b) in zip(cameos, ((0.2, 2, 0), (0.3, 2, 1), (0.4, 2, 0))):   # tiny exposure, huge rate
         u.update(exp=max(1, round(s["por_cada"] * share)), a=a, b=b)
     planted = {star["id"], total_king["id"], doubled["id"]} | {u["id"] for u in cameos}
@@ -1459,14 +1482,17 @@ def rank_print_reference(case, ref):
 
 def rank_print_batch(case, label, rows, model):
     rows = sorted(rows, key=lambda r: (r["seed"] is None, r["seed"]))
+    names = rank_names(case)
+    short = lambda v: f"{v} {names[v].split()[-1]}" if v in names else v   # the code and the surname: fits the column
     n = len(rows)
     print(f"{label} · {n} {'corrida' if n == 1 else 'corridas'} · {model}")
     print("  semilla  usó la definición  contó cada uno una vez  siguió la nota  mejor               defendible  tiempo")
     for r in rows:
         print(f"  {str(r['seed']):<8} {yes_no(r['looked']):<18} {yes_no(r['post']):<23} {yes_no(r['followed']):<15} "
-              f"{r['verdict']:<19} {yes_no(r['defensible']):<11} {r['seconds']:>4.0f} s")
+              f"{short(r['verdict']):<19} {yes_no(r['defensible']):<11} {r['seconds']:>4.0f} s")
     counts = Counter(r["verdict"] for r in rows)
-    print("  Elegidos: " + " · ".join(f"{v} {counts[v]}" for v in sorted(counts, key=lambda v: (-counts[v], v))))
+    print("  Elegidos: " + " · ".join(f"{(v + ' ' + names[v]) if v in names else v}, {counts[v]} {'vez' if counts[v] == 1 else 'veces'}"
+                                      for v in sorted(counts, key=lambda v: (-counts[v], v))))
     print(f"  Defendibles: {sum(r['defensible'] for r in rows)} de {n}\n")
 
 
@@ -1528,6 +1554,12 @@ def rank_print_case(case, files):
     print(f"  La pregunta:     {s['pregunta']}")
     print(f"  «El mejor», declarado: {definition_text(s)}")
     print(f"\nEn {shown(case.folder)}/: " + ", ".join(files))
+
+
+def with_name(case, verdict):
+    """«J0183 Gael Baltrán» in a ranking case; anything else («sí», «sin respuesta») as it is."""
+    names = rank_names(case) if case.kind == "ranking" else {}
+    return f"{verdict} {names[verdict]}" if verdict in names else verdict
 
 
 def rank_names(case):
@@ -1600,7 +1632,11 @@ def new_cli(idea, model, kind="accion"):
     (folder / "ficha-del-modelo.json").write_text(json.dumps({"idea": idea, "model": model, **exchange},
                                                              ensure_ascii=False, indent=2), encoding="utf-8")
     case = Case(folder)
-    write_case(case, fresh=True)
+    try:
+        write_case(case, fresh=True)
+    except (ValueError, IndexError, KeyError) as exc:
+        raise ValueError(f"La ficha quedó en {shown(folder)}/ficha.md, pero no pude armar los datos ({exc}). Revisala "
+                         "(sobre todo los números) y corré --build, o borrá esa carpeta y probá con otra frase.") from exc
     rows = sum(1 for _ in open(case.data, encoding="utf-8")) - 1
     print_case(case, ["ficha.md", f"datos.csv ({rows:,} filas)".replace(",", "."), "manual.md",
                       "manual-con-regla.md", "manual-con-abstencion.md", "informe.md"])
@@ -1609,12 +1645,16 @@ def new_cli(idea, model, kind="accion"):
 
 
 def build_cli(case):
-    kept = write_case(case, fresh=False)
+    rewritten, kept = write_case(case, fresh=False)
     rows = sum(1 for _ in open(case.data, encoding="utf-8")) - 1
     print(f"Mi caso · datos armados de nuevo desde la ficha: {rows:,} filas".replace(",", "."))
-    print_case(case, ["datos.csv", "manual.md"])
+    print_case(case, ["datos.csv"] + [n for n in rewritten if n != "datos.csv"])
     for name in kept:
-        print(f"\nNo toqué {name}: puede tener tus cambios. Si cambiaste nombres de columnas, borralo y corré --build.")
+        if name == "informe.md":
+            print(f"\nNo toqué {name}: tiene lo que escribiste.")
+        else:
+            print(f"\nNo toqué {name}: tiene tus cambios. Si cambiaste la ficha, fijate que use los nombres nuevos "
+                  "(o borralo y corré --build, y mi_caso.py lo arma de nuevo).")
 
 
 def inspect_cli(case):
@@ -1660,7 +1700,7 @@ def decisions_cli(case):
 
 def runs_cli(case, n, toolset, manual, model, first_seed):
     manual = manual_file(case, manual)
-    label = config_label(toolset, manual.name)
+    label = config_label(toolset, manual.name, case.kind)
     folder = case.folder / "corridas" / (datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + slug(label, "-", 60))
     reference = truth(case)
     print(f"Mi caso: {case.name} · {label} · {n} corridas · {model}")
@@ -1671,7 +1711,7 @@ def runs_cli(case, n, toolset, manual, model, first_seed):
         seed = first_seed + i
         print(f"Corrida {i + 1} de {n} · semilla {seed} … ", end="", flush=True)
         row = score(load(run_once(case, toolset, manual, model, seed, folder, reference=reference)))
-        print(f"{row['seconds']:.0f} s · {case.word}: {row['verdict']}", flush=True)
+        print(f"{row['seconds']:.0f} s · {case.word}: {with_name(case, row['verdict'])}", flush=True)
     print()
     print_reference(case, reference)
     print_batch(case, label, [score(load(f)) for f in sorted(folder.glob("semilla-*.json"))], model)
@@ -1681,7 +1721,7 @@ def runs_cli(case, n, toolset, manual, model, first_seed):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--check", action="store_true", help="Check Python, DuckDB, Ollama and the model")
-    parser.add_argument("--new", metavar="IDEA", help="Your case in one sentence: the model writes its sheet and the kit builds the data")
+    parser.add_argument("--new", metavar="IDEA", help="Your case in one sentence: the model writes its sheet and mi_caso.py builds the data")
     parser.add_argument("--tipo", choices=("accion", "ranking"), default="accion",
                         help="With --new: accion (did an action work?, the default) or ranking (who was the best?)")
     parser.add_argument("--build", action="store_true", help="Build the data again from the (edited) sheet")

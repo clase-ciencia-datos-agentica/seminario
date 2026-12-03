@@ -4,7 +4,7 @@
 |---|---|---|
 | Entregas | Cuatro entregas cortas, una por clase de la 1 a la 4 | 40% (10% cada una) |
 | Clase | Participación en talleres y discusiones, con el [desafío](desafios/) de la clase 1 | 20% |
-| Final | Tu propio caso, hasta el viernes 4/12 a las 23:59 | 40% |
+| Final | Tu propio caso, hasta el domingo 6/12 a las 23:59 | 40% |
 
 Con una clase cada dos días, lo que queda para la casa no pasa de un par de horas.
 
@@ -19,7 +19,7 @@ Con una clase cada dos días, lo que queda para la casa no pasa de un par de hor
 
 ## El final: tu propio caso
 
-[La guía, paso a paso](05-final-tu-propio-caso.md). Individual o en grupos de hasta 3, hasta el **viernes 4/12 a las
+[La guía, paso a paso](05-final-tu-propio-caso.md). Individual o en grupos de hasta 3, hasta el **domingo 6/12 a las
 23:59**, por el portal UM. No hay defensa: la demo de la clase 5 es el recorrido.
 
 Con una frase tuya, el modelo arma los datos de tu caso y vos le hacés una pregunta de negocio al agente: primero sin
@@ -27,14 +27,18 @@ controles, después con un control, con las mismas semillas. Tu caso puede ser d
 organización hizo algo con una parte de su gente) o «¿quién es el mejor?» (muchas unidades, con lo que lograron y el
 tiempo que tuvieron). No escribís código: son comandos para copiar, y el tiempo se va en pensar y escribir.
 
+Son siete pasos, y los siete los pensás vos: (1) la pregunta y tu caso, (2) la respuesta de tu agente vainilla,
+(3) un problema que querés evitar, (4) el control, en el manual, (5) correr de nuevo, (6) ¿lo arregló? y
+(7) documentar y reflexionar. Los comandos de cada paso están en la guía.
+
 Entregás un **informe en cuatro partes**, en Word, Google Docs o similar, en PDF, con la captura de `--summary`:
 
 1. La evaluación, antes de correr: qué cuenta como buena respuesta y qué esperás que falle.
 2. La comparación: sin controles y con un control, cambiando una sola cosa.
-3. Quién revisó cada corrida: la regla del kit y tu lectura del registro.
+3. Quién revisó cada corrida: el revisor automático (`--summary`) y tu lectura del registro.
 4. La conclusión, para quien preguntó: el número, su margen, las corridas, las decisiones y los límites.
 
-Más «lo que me llevo», dos líneas. Si tus datos fueran privados, usá los sintéticos que arma el kit. Cuando la evidencia
+Más «lo que me llevo», dos líneas. Si tus datos fueran privados, usá los inventados que arma `mi_caso.py`. Cuando la evidencia
 no alcanza para afirmar algo, abstenerse es un resultado correcto.
 
 ## Condiciones de aceptación
@@ -49,6 +53,6 @@ del juicio y de la evidencia, además del rendimiento numérico.
 |---|---|---|
 | 1. La evaluación, antes de correr | Una pregunta clara, la ficha revisada, qué cuenta como buena respuesta y qué esperabas que fallara, escrito antes | 25 |
 | 2. La comparación | Un control elegido para un error concreto, con algo tuyo; una sola cosa distinta; la captura | 25 |
-| 3. Quién revisó | La regla del kit y tu lectura del registro, con un error concreto; qué ve cada uno | 20 |
+| 3. Quién revisó | El revisor automático (`--summary`) y tu lectura del registro, con un error concreto; qué ve cada uno | 20 |
 | 4. La conclusión | El número, su margen, las corridas, las decisiones y los límites | 25 |
 | Lo que me llevo | Dos líneas propias | 5 |
